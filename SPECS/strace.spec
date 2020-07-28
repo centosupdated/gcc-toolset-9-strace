@@ -4,15 +4,12 @@
 Summary: Tracks and displays system calls associated with a running process
 Name: %{?scl_prefix}strace
 Version: 5.1
-Release: 3%{?dist}
+Release: 6%{?dist}
 # The test suite is GPLv2+, all the rest is LGPLv2.1+.
 License: LGPL-2.1+ and GPL-2.0+
 Group: Development/Debuggers
 URL: https://strace.io
 Source: https://strace.io/files/%{version}/strace-%{version}.tar.xz
-
-Patch0: 0000-limit-qual_fault-scope-on-aarch64.patch
-Patch1: 0001-avoid-zero-length-VLA-in-evdev_c.patch
 
 %define alternatives_cmd %{!?scl:%{_sbindir}}%{?scl:%{_root_sbindir}}/alternatives
 %define alternatives_cmdline %{alternatives_cmd}%{?scl: --altdir %{_sysconfdir}/alternatives --admindir %{_scl_root}/var/lib/alternatives}
@@ -34,6 +31,57 @@ BuildRequires: %{?scl_prefix}elfutils-devel, %{?scl_prefix}binutils-devel
 %{?!buildroot:BuildRoot: %_tmppath/buildroot-%name-%version-%release}
 %define maybe_use_defattr %{?suse_version:%%defattr(-,root,root)}
 
+## Reported by covscan
+# v5.2-3-g7ada13f "evdev: avoid bit vector decoding on non-successful and 0 return codes"
+Patch30: 0030-evdev-avoid-bit-vector-decoding-on-non-successful-an.patch
+# v5.2-4-g96194ed "evdev: fix array size calculation in decode_bitset_"
+Patch31: 0031-evdev-fix-array-size-calculation-in-decode_bitset_.patch
+
+## Test for patches "evdev: avoid bit vector decoding on non-successful and 0
+## return codes" and "evdev: fix array size calculation in decode_bitset_"
+# v5.2-5-gcdd8206 "tests: test evdev bitset decoding more thoroughly"
+Patch33: 0033-tests-test-evdev-bitset-decoding-more-thoroughly.patch
+
+## Reported by covscan (https://bugzilla.redhat.com/1747524
+## https://bugzilla.redhat.com/1747526 https://bugzilla.redhat.com/1747530)
+# v5.2-84-g91281fec "v4l2: avoid shifting left a signed number by 31 bit"
+Patch35: 0035-v4l2-avoid-shifting-left-a-signed-number-by-31-bit.patch
+# v5.2~21 "syscall.c: avoid infinite loop in subcalls parsing"
+Patch36: 0036-syscall.c-avoid-infinite-loop-in-subcalls-parsing.patch
+# v5.2~19 "kvm: avoid bogus vcpu_info assignment in vcpu_register"
+Patch37: 0037-kvm-avoid-bogus-vcpu_info-assignment-in-vcpu_registe.patch
+# v5.4~97 "xlat: use unsgined type for mount_flags fallback values"
+Patch38: 0038-xlat-use-unsgined-type-for-mount_flags-fallback-valu.patch
+
+## Missing stack traces on attach (https://bugzilla.redhat.com/1788636)
+## RHEL 7: https://bugzilla.redhat.com/1790052
+## RHEL 8: https://bugzilla.redhat.com/1790053
+## RHEL 6 DTS: https://bugzilla.redhat.com/1790058
+## RHEL 7 DTS: https://bugzilla.redhat.com/1790057
+## RHEL 8 DTS: https://bugzilla.redhat.com/1790054
+# v5.4-18-g69b2c33 "unwind-libdw: fix initialization of libdwfl cache"
+Patch39: 0039-unwind-libdw-fix-initialization-of-libdwfl-cache.patch
+# v5.4-27-g35e080a "syscall: do not capture stack trace while the tracee executes strace code"
+Patch40: 0040-syscall-do-not-capture-stack-trace-while-the-tracee-.patch
+# v5.4-63-g8e515c7 "tests: add strace-k-p test"
+Patch41: 0041-tests-add-strace-k-p-test.patch
+
+## https://bugzilla.redhat.com/1746885
+# v5.2-92-gc108f0b "sockaddr: properly decode sockaddr_hci addresses without hci_channel"
+Patch42: 0042-sockaddr-properly-decode-sockaddr_hci-addresses-with.patch
+
+## Some ipc tests from strace internal testsuite occasionally fail
+## https://bugzilla.redhat.com/1795251 https://bugzilla.redhat.com/1795261
+## https://bugzilla.redhat.com/1794490 https://bugzilla.redhat.com/1795273
+# v5.3~102 "tests: fix expected output for some ipc tests"
+Patch43: 0043-tests-fix-expected-output-for-some-ipc-tests.patch
+# v5.4~49 "tests: fix -a argument in ipc_msgbuf-Xraw test"
+Patch44: 0044-tests-fix-a-argument-in-ipc_msgbuf-Xraw-test.patch
+
+## RHEL-only: aarch64 brew builders are extremely slow on qual_fault.test
+Patch201: 0201-limit-qual_fault-scope-on-aarch64.patch
+
+
 %description
 The strace program intercepts and records the system calls called and
 received by a running process.  Strace can print a record of each
@@ -47,8 +95,21 @@ received by a process.
 %prep
 %setup -q -n strace-%{version}
 
-%patch0 -p1
-%patch1 -p1
+%patch30 -p1
+%patch31 -p1
+%patch33 -p1
+%patch35 -p1
+%patch36 -p1
+%patch37 -p1
+%patch38 -p1
+%patch39 -p1
+%patch40 -p1
+%patch41 -p1
+%patch42 -p1
+%patch43 -p1
+%patch44 -p1
+
+%patch201 -p1
 
 chmod a+x tests/*.test
 
@@ -116,6 +177,27 @@ echo 'END OF TEST SUITE INFORMATION'
 %{_mandir}/man1/*
 
 %changelog
+* Mon Jan 27 2020 Eugene Syromiatnikov <esyr@redhat.com> - 5.1-6
+- Fix expected alignment for IPC tests (#1794490):
+  4377e3a1 "tests: fix expected output for some ipc tests", and
+  a75c7c4b "tests: fix -a argument in ipc_msgbuf-Xraw test".
+
+* Thu Jan 23 2020 Eugene Syromiatnikov <esyr@redhat.com> - 5.1-5
+- Fix printing stack traces for early syscalls on process attach (#1790054):
+  69b2c33a "unwind-libdw: fix initialization of libdwfl cache",
+  35e080ae "syscall: do not capture stack trace while the tracee executes
+           strace code", and
+  8e515c74 "tests: add strace-k-p test".
+- Properly decode struct sockaddr_hci without hci_channel field.
+
+* Fri Jan 03 2020 Eugene Syromiatnikov <esyr@redhat.com> - 5.1-4
+- Pull upstream fix for ioctl evdev bitset decoding, fix the tests (#1747213).
+- Include upstream patches that fix issues reported by covscan (#1747530):
+  91281fec "v4l2: avoid shifting left a signed number by 31 bit",
+  522ad3a0 "syscall.c: avoid infinite loop in subcalls parsing",
+  9446038e "kvm: avoid bogus vcpu_info assignment in vcpu_register", and
+  2b64854e "xlat: use unsgined type for mount_flags fallback values".
+
 * Fri Jun 14 2019 Eugene Syromiatnikov <esyr@redhat.com> - 5.1-3
 - Use SPDX abbreviations for licenses.
 - Add library directories to existing LDFLAGS and not override them.
